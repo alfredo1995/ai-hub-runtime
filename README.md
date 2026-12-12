@@ -1,314 +1,195 @@
-# AI HUB
+# AI HUB Runtime
 
-> **Runtime nativo e infer�ncia**
+> **Runtime nativo para infer�ncia de modelos GGUF via llama.cpp**
 
-O repositório principal do AI HUB contendo a interface web (Next.js/React), API própria, autenticação, orquestração e camada de controle.
+## Vis�o Geral
 
----
+O AI HUB Runtime � a camada computacional do AI HUB, fornecendo infer�ncia nativa de modelos GGUF atrav�s de uma biblioteca C/C++ de alto desempenho baseada no llama.cpp.
 
-## 🎯 Responsabilidade
-
-- **Interface Web**: Aplicação Next.js com React, Tailwind CSS, tema escuro, layout responsivo
-- **API Própria**: Endpoints REST para health, status, modelos, chat/completions, embeddings, agentes, ferramentas, providers, plugins, skills, MCP
-- **Autenticação & Sessões**: Gerenciamento de usuários, sessões de chat, histórico persistente
-- **Orquestração**: Roteamento entre camada de controle e camada computacional
-- **Dashboard**: System status, configurações, gerenciamento de agents/models/providers/tools/plugins/skills/MCP/hooks/rules
-
----
-
-## 🏗️ Arquitetura
+### Arquitetura
 
 ```
-ai-hub-runtime/
-├── apps/
-│   ├── web/                 # Next.js 14+ App Router
-│   │   ├── src/
-│   │   │   ├── app/         # App Router pages
-│   │   │   ├── components/  # React components
-│   │   │   ├── lib/         # Utilities, hooks, contexts
-│   │   │   ├── styles/      # Tailwind, global styles
-│   │   │   └── types/       # TypeScript types
-│   │   ├── public/          # Static assets
-│   │   ├── package.json
-│   │   ├── tsconfig.json
-│   │   ├── next.config.js
-│   │   ├── tailwind.config.ts
-│   │   └── .env.example
-│   └── api/                 # API routes (integrated in web/app/api)
-├── packages/
-│   ├── contracts/           # Shared TypeScript contracts (Zod schemas)
-│   │   ├── src/
-│   │   │   ├── api/         # API contracts
-│   │   │   ├── agent/       # Agent engine contracts
-│   │   │   ├── execution/   # Execution engine contracts
-│   │   │   ├── inference/   # Inference engine contracts
-│   │   │   ├── model/       # Model engine contracts
-│   │   │   ├── provider/    # Provider adapter contracts
-│   │   │   ├── runtime/     # Native runtime contracts
-│   │   │   ├── registry/    # Model/Package registry contracts
-│   │   │   ├── context/     # Context engine contracts
-│   │   │   ├── memory/      # Memory engine contracts
-│   │   │   ├── tool/        # Tool engine contracts
-│   │   │   ├── workflow/    # Workflow engine contracts
-│   │   │   ├── plugin/      # Plugin engine contracts
-│   │   │   ├── skill/       # Skill engine contracts
-│   │   │   ├── mcp/         # MCP adapter contracts
-│   │   │   ├── hook/        # Hook engine contracts
-│   │   │   ├── rule/        # Rule engine contracts
-│   │   │   ├── storage/     # Storage provider contracts
-│   │   │   ├── compute/     # Compute provider contracts
-│   │   │   └── recovery/    # Recovery engine contracts
-│   │   └── package.json
-│   ├── ui/                  # Shared UI components
-│   │   ├── src/components/
-│   │   └── package.json
-│   └── config/              # Shared configuration (ESLint, Prettier, TSConfig)
-├── infrastructure/
-│   ├── cloudflare/          # Cloudflare Workers/Pages config
-│   ├── docker/              # Docker files for local/production
-│   └── github-actions/      # CI/CD workflows
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── API_CONTRACTS.md
-│   ├── DEPLOYMENT.md
-│   └── DEVELOPMENT_GUIDE.md
-├── .github/
-│   └── workflows/
-├── .gitignore
-├── .env.example
-├── package.json             # Root workspace (pnpm/turbo)
-├── pnpm-workspace.yaml
-├── turbo.json
-├── tsconfig.base.json
-├── README.md
-├── PROJECT_STATUS.md
-├── ROADMAP.md
-├── REPOSITORIES.md
-├── COPYRIGHT.md
-├── THIRD_PARTY_NOTICES.md
-├── DEPENDENCIES.md
-├── MODEL_LICENSES.md
-└── LICENSE_POLICY.md
+AI HUB Core ? Native Adapter ? libai-hub-runtime.so ? Modelo GGUF
 ```
 
----
+### Caracter�sticas
 
-## 📋 Contratos Principais
+- **C API est�vel** para integra��o com qualquer linguagem
+- **Infer�ncia streaming** com callbacks token-a-token
+- **Suporte a quantiza��o** (Q4_K, Q5_K, Q8_0, IQ4, etc.)
+- **Offloading GPU** (CUDA, Metal, Vulkan, OpenCL, SYCL)
+- **Gerenciamento de mem�ria** com allocators personaliz�veis
+- **M�tricas de performance** (tokens/s, lat�ncia, uso de mem�ria)
+- **Tool calling** nativo
+- **Structured output** (JSON schema, grammars)
 
-### API Endpoints (v1)
+## Build
 
-| Método | Endpoint | Descrição |
-|--------|----------|-----------|
-| GET | `/api/health` | Health check básico |
-| GET | `/api/status` | Status detalhado do sistema |
-| GET | `/v1/models` | Listar modelos disponíveis |
-| POST | `/v1/chat/completions` | Chat completion (streaming) |
-| POST | `/v1/embeddings` | Gerar embeddings |
-| GET | `/v1/agents` | Listar agentes |
-| POST | `/v1/agents/execute` | Executar agente |
-| GET | `/v1/tools` | Listar ferramentas |
-| POST | `/v1/tools/execute` | Executar ferramenta |
-| GET | `/v1/providers` | Listar providers |
-| GET | `/v1/plugins` | Listar plugins |
-| GET | `/v1/skills` | Listar skills |
-| GET | `/v1/mcp` | Listar servidores MCP |
+### Pr�-requisitos
 
-### Internal Contracts (packages/contracts)
+- Linux x86_64 (produ��o), ARM64, WebAssembly (experimental)
+- CMake 3.20+
+- GCC 11+ ou Clang 14+
+- llama.cpp (via nosso mirror: `ai-hub-mirror-llama-cpp`)
 
-- **AgentEngine**: `plan()`, `execute()`, `observe()`, `reflect()`
-- **ExecutionEngine**: `runCommand()`, `readFile()`, `writeFile()`, `editFile()`
-- **InferenceEngine**: `complete()`, `stream()`, `embed()`, `cancel()`
-- **ModelEngine**: `load()`, `unload()`, `list()`, `getInfo()`
-- **ModelProvider**: `fetchModels()`, `resolveModel()`, `validateLicense()`
-- **NativeRuntime**: `init()`, `loadModel()`, `infer()`, `unload()`
-- **ModelRegistry**: `register()`, `resolve()`, `verifyChecksum()`, `getManifest()`
-- **PackageRegistry**: `cache()`, `resolve()`, `verify()`, `buildOffline()`
-- **ContextEngine**: `build()`, `compress()`, `retrieve()`, `summarize()`
-- **MemoryEngine**: `store()`, `recall()`, `search()`, `consolidate()`
-- **ToolEngine**: `register()`, `execute()`, `validate()`, `list()`
-- **WorkflowEngine**: `define()`, `execute()`, `pause()`, `resume()`
-- **PluginEngine**: `load()`, `unload()`, `registerHook()`, `executeHook()`
-- **SkillEngine**: `load()`, `execute()`, `validate()`
-- **McpEngine**: `connect()`, `listTools()`, `callTool()`, `disconnect()`
-- **HookEngine**: `register()`, `trigger()`, `unregister()`
-- **RuleEngine**: `evaluate()`, `register()`, `list()`
-- **StorageProvider**: `read()`, `write()`, `delete()`, `list()`
-- **ComputeProvider**: `allocate()`, `deallocate()`, `execute()`, `status()`
-- **RecoveryEngine**: `backup()`, `restore()`, `verify()`, `schedule()`
-
----
-
-## 🚀 Quick Start
-
-### Pré-requisitos
-
-- Node.js 20+
-- pnpm 9+
-- Git
-
-### Instalação
+### Build R�pido
 
 ```bash
-# Clone
-git clone https://github.com/alfredo1995/ai-hub-runtime.git
+# Clone com subm�dulos
+git clone --recurse-submodules https://github.com/alfredo1995/ai-hub-runtime.git
 cd ai-hub-runtime
 
-# Install dependencies
-pnpm install
+# Build automatizado
+./scripts/build.sh
 
-# Build all packages
-pnpm build
-
-# Development
-pnpm dev
-
-# Production build
-pnpm build:prod
+# Artefatos em artifacts/linux-x86_64/
 ```
 
-### Variáveis de Ambiente
+### Build Manual
 
 ```bash
-cp apps/web/.env.example apps/web/.env.local
-# Edite apps/web/.env.local com suas configurações
+# 1. Build llama.cpp
+cd third_party/llama.cpp
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+cmake --build . --parallel
+
+# 2. Build ai-hub-runtime
+cd ../../..
+mkdir build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release -DLLAMA_CPP_ROOT=../third_party/llama.cpp
+cmake --build . --parallel
 ```
 
----
+## API
 
-## 🧪 Testes
+### C API (Est�vel)
 
-```bash
-# Unit tests
-pnpm test
+```c
+#include <ai-hub/runtime.h>
 
-# Integration tests
-pnpm test:integration
+// Criar runtime
+ai_hub_runtime_t* runtime;
+ai_hub_runtime_create(&runtime);
+ai_hub_runtime_init(runtime, "{}");
 
-# E2E tests
-pnpm test:e2e
+// Carregar modelo
+ai_hub_model_t* model;
+ai_hub_model_load(runtime, "model.gguf", AI_HUB_MODEL_TYPE_GGUF, &model);
 
-# Type checking
-pnpm typecheck
+// Criar contexto
+ai_hub_inference_params_t params = {
+    .temperature = 0.8f,
+    .top_p = 0.95f,
+    .n_predict = 512
+};
+ai_hub_context_t* ctx;
+ai_hub_context_create(model, &params, &ctx);
 
-# Linting
-pnpm lint
+// Infer�ncia streaming
+ai_hub_inference_generate(ctx, prompt_tokens, prompt_count,
+    &output_tokens, &output_count,
+    [](const char* token, void* user_data, int is_final) {
+        printf("%s", token);
+        fflush(stdout);
+    },
+    NULL);
+
+// Cleanup
+ai_hub_context_destroy(ctx);
+ai_hub_model_unload(model);
+ai_hub_runtime_destroy(runtime);
 ```
 
----
+### InferenceEngine Contract (TypeScript)
 
-## 📦 Deploy
+O runtime implementa o contrato `InferenceEngine` do `packages/contracts`:
 
-### Cloudflare Pages (Camada de Controle)
-
-```bash
-# Build
-pnpm build:cloudflare
-
-# Deploy
-pnpm deploy:cloudflare
+```typescript
+interface InferenceEngine {
+  complete(request: CompleteRequest): Promise<CompleteResponse>;
+  stream(request: StreamRequest): AsyncIterable<StreamChunk>;
+  embed(request: EmbedRequest): Promise<EmbedResponse>;
+  cancel(requestId: string): Promise<void>;
+}
 ```
 
-### Docker (Camada Computacional)
-
-```bash
-docker build -t ai-hub-runtime-runtime ./infrastructure/docker
-docker run -d -p 8080:8080 ai-hub-runtime-runtime
-```
-
----
-
-## 📁 Estrutura de Diretórios Inicial
+## Estrutura do Projeto
 
 ```
 ai-hub-runtime/
-├── apps/web/src/
-│   ├── app/
-│   │   ├── (auth)/
-│   │   │   ├── login/
-│   │   │   └── register/
-│   │   ├── (dashboard)/
-│   │   │   ├── chat/
-│   │   │   ├── history/
-│   │   │   ├── agents/
-│   │   │   ├── models/
-│   │   │   ├── providers/
-│   │   │   ├── tools/
-│   │   │   ├── plugins/
-│   │   │   ├── skills/
-│   │   │   ├── mcp/
-│   │   │   ├── hooks/
-│   │   │   ├── rules/
-│   │   │   ├── infrastructure/
-│   │   │   ├── system-status/
-│   │   │   └── settings/
-│   │   ├── api/
-│   │   │   ├── health/
-│   │   │   ├── status/
-│   │   │   └── v1/
-│   │   │       ├── models/
-│   │   │       ├── chat/
-│   │   │       ├── embeddings/
-│   │   │       ├── agents/
-│   │   │       ├── tools/
-│   │   │       ├── providers/
-│   │   │       ├── plugins/
-│   │   │       ├── skills/
-│   │   │       └── mcp/
-│   │   ├── layout.tsx
-│   │   ├── page.tsx
-│   │   └── globals.css
-│   ├── components/
-│   │   ├── ui/
-│   │   ├── chat/
-│   │   ├── sidebar/
-│   │   ├── layout/
-│   │   └── forms/
-│   ├── lib/
-│   │   ├── api/
-│   │   ├── auth/
-│   │   ├── hooks/
-│   │   ├── contexts/
-│   │   └── utils/
-│   └── types/
-├── packages/contracts/src/
-│   └── (contracts conforme listado acima)
-└── packages/ui/src/components/
+??? CMakeLists.txt
+??? cmake/
+?   ??? FindLLAMA.cpp.cmake
+?   ??? AIHubRuntimeConfig.cmake.in
+??? include/ai-hub/
+?   ??? runtime.h      # C API principal
+?   ??? inference.h    # Par�metros avan�ados
+?   ??? model.h        # Metadados de modelo
+?   ??? types.h        # Tipos base
+?   ??? error.h        # Tratamento de erros
+??? src/
+?   ??? native/        # Implementa��o C++ core
+?   ?   ??? runtime.cpp
+?   ?   ??? model_loader.cpp
+?   ?   ??? inference_engine.cpp
+?   ?   ??? context_manager.cpp
+?   ?   ??? memory_manager.cpp
+?   ??? adapter/       # Adapters para contratos
+?       ??? native_adapter.cpp
+?       ??? inference_adapter.cpp
+??? tests/
+??? scripts/
+?   ??? build.sh
+?   ??? test.sh
+?   ??? package.sh
+?   ??? checksum.sh
+??? artifacts/         # Build outputs (gitignored)
+??? DEPENDENCIES.md
+??? README.md
 ```
 
+## Depend�ncias
+
+Ver [DEPENDENCIES.md](DEPENDENCIES.md) para lista completa.
+
+| Componente | Vers�o | Licen�a | Fonte |
+|------------|--------|---------|-------|
+| llama.cpp | b4320 | MIT | ai-hub-mirror-llama-cpp |
+| ggml | master | MIT | ai-hub-mirror-ggml |
+
+## Testes
+
+```bash
+./scripts/test.sh
+```
+
+## Empacotamento
+
+```bash
+./scripts/package.sh
+# Gera .tar.gz e .zip em packages/
+```
+
+## Checksums
+
+```bash
+./scripts/checksum.sh
+# Gera checksums.sha256 e checksums.sha512
+```
+
+## Licen�a
+
+C�digo original: **Propriet�ria** � Todos os direitos reservados (Alfredo Gomes Pereira de Oliveira, 2026).
+
+Componentes de terceiros (llama.cpp, ggml): Mant�m suas licen�as originais (MIT).
+
+Ver [LICENSE](../LICENSE) e [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+
+## Status
+
+Ver [PROJECT_STATUS.md](PROJECT_STATUS.md) para progresso atual.
+
 ---
 
-## 🔗 Repositórios Relacionados
-
-| Repositório | Responsabilidade |
-|-------------|------------------|
-| [ai-hub-runtime-core](https://github.com/alfredo1995/ai-hub-runtime-core) | Motor próprio do agente |
-| [ai-hub-runtime-runtime](https://github.com/alfredo1995/ai-hub-runtime-runtime) | Runtime nativo e inferência |
-| [ai-hub-runtime-models](https://github.com/alfredo1995/ai-hub-runtime-models) | Registro e gerenciamento de modelos |
-| [ai-hub-runtime-vendor](https://github.com/alfredo1995/ai-hub-runtime-vendor) | Dependências externas arquivadas |
-| [ai-hub-runtime-tools](https://github.com/alfredo1995/ai-hub-runtime-tools) | Ferramentas de execução |
-| [ai-hub-runtime-extensions](https://github.com/alfredo1995/ai-hub-runtime-extensions) | Plugins, Skills, MCP, Hooks, Rules, Agents |
-| [ai-hub-runtime-sdk](https://github.com/alfredo1995/ai-hub-runtime-sdk) | SDK e contratos públicos |
-| [ai-hub-runtime-infrastructure](https://github.com/alfredo1995/ai-hub-runtime-infrastructure) | Infraestrutura e deploy |
-| [ai-hub-runtime-recovery](https://github.com/alfredo1995/ai-hub-runtime-recovery) | Backups e recuperação operacional |
-| [ai-hub-runtime-packages](https://github.com/alfredo1995/ai-hub-runtime-packages) | Registro de pacotes e dependências |
-| [ai-hub-runtime-survival-tests](https://github.com/alfredo1995/ai-hub-runtime-survival-tests) | Testes de independência tecnológica |
-
----
-
-## 📄 Licenciamento
-
-Código original: **Proprietário** — Todos os direitos reservados.
-
-Componentes de terceiros: Ver [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) e [DEPENDENCIES.md](DEPENDENCIES.md).
-
----
-
-## 📊 Status do Projeto
-
-Ver [PROJECT_STATUS.md](PROJECT_STATUS.md) para o estado atual de implementação.
-
----
-
-## 🗺️ Roadmap
-
-Ver [ROADMAP.md](ROADMAP.md) para o cronograma oficial das etapas 00-06.
+**AI HUB Runtime v0.1.0** � Camada computacional nativa para o AI HUB

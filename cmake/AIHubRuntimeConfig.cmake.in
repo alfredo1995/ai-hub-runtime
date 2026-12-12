@@ -1,0 +1,21 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+# Dependencies
+find_dependency(Threads)
+
+# Import targets
+include("${CMAKE_CURRENT_LIST_DIR}/AIHubRuntimeTargets.cmake")
+
+# Version check
+if (AI_HUB_RUNTIME_VERSION VERSION_LESS PACKAGE_FIND_VERSION)
+    message(FATAL_ERROR "AI HUB Runtime version ${AI_HUB_RUNTIME_VERSION} is less than required ${PACKAGE_FIND_VERSION}")
+endif()
+
+# Provide variables for backwards compatibility
+set(AI_HUB_RUNTIME_INCLUDE_DIRS ${AI_HUB_RUNTIME_INCLUDE_DIR})
+set(AI_HUB_RUNTIME_LIBRARIES ai-hub::ai-hub-runtime ai-hub::ai-hub-adapter)
+
+# Definitions
+set(AI_HUB_RUNTIME_DEFINITIONS "")
