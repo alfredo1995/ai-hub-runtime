@@ -1,5 +1,40 @@
-# Simplified Dockerfile for AI HUB Runtime - uses pre-built llama.cpp
+# Multi-stage Dockerfile for AI HUB Runtime
 
+# ============================================================================
+# Stage 1: Build llama.cpp from source
+# ============================================================================
+FROM ubuntu:24.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=UTC
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+# Clone llama.cpp
+RUN git config --global http.sslVerify false && \
+    git clone --depth 1 --branch b13101 https://github.com/ggml-org/llama.cpp.git
+
+# Build llama.cpp
+WORKDIR /workspace/llama.cpp
+RUN mkdir -p build && cd build && \
+    cmake .. -DCMAKE_BUILD_TYPE=Release \
+             -DLLAMA_BUILD_TOOLS=ON \
+             -DLLAMA_BUILD_EXAMPLES=OFF \
+             -DLLAMA_BUILD_TESTS=OFF \
+             -DLLAMA_BUILD_SERVER=ON \
+             -DBUILD_SHARED_LIBS=ON && \
+    cmake --build . --config Release --parallel $(nproc)
+
+# ============================================================================
+# Stage 2: Runtime with Python Gateway
+# ============================================================================
 FROM ubuntu:24.04 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -22,31 +57,17 @@ RUN useradd -m -u 1001 appuser || true
 
 WORKDIR /app
 
-# Download pre-built llama.cpp binaries (from official release)
-# Using llama.cpp b13101 release binaries
-RUN cd /tmp && \
-    curl -L -o llama.cpp.tar.gz "https://github.com/ggml-org/llama.cpp/releases/download/b13101/llama-b13101-bin-ubuntu-x64.tar.gz" && \
-    tar -xzf llama.cpp.tar.gz && \
-    cp llama-b13101/libllama.so /usr/local/lib/ && \
-    cp llama-b13101/libggml.so /usr/local/lib/ && \
-    cp llama-b13101/libggml-base.so /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libggml-cpu-x64.so /usr/local/lib/libggml-cpu.so && \
-    ln -sf libggml-cpu.so /usr/local/lib/libggml-cpu.so.1 && \
-    cp llama-b13101/libmtmd.so /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libmtmd.so.1 /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libllama-completion-impl.so /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libllama-cli-impl.so /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libllama-server-impl.so /usr/local/libò#âöFWböçVÆÂÇÂG'VRbbÀ¢7ÆÆÖÖ#3öÆ–&ÆÆÖÖ6öÖÖöâç6ò÷W7"öÆö6ÂöÆ–/ 2>/dev/null || true && \
-    cp llama-b13101/libllama-quantize-impl.so /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/libllama.so.1 /usr/local/lib/ 2>/dev/null || true && \
-    cp llama-b13101/llama-completion /usr/local/bin/ && \
-    cp llama-b13101/llama-server /usr/local/bin/ && \
-    cp llama-b13101/llama-cli /usr/local/bin/ && \
-    ldconfig && \
-    rm -rf /tmp/llama.cpp.tar.gz /tmp/llama-b13101
+# Copy built libraries from builder
+COPY --from=builder /workspace/llama.cpp/build/bin/libllama.so /usr/local/lib/
+COPY --from=builder /workspace/llama.cpp/build/bin/libggml.so /usr/local/lib/
+COPY --from=builder /workspace/llama.cpp/build/bin/libggml-base.so /usr/local/lib/ 2>/dev/null || true
+COPY --from=builder /workspace/llama.cpp/build/bin/libggml-cpu.so /usr/local/lib/ 2>/dev/null || true
+COPY --from=builder /workspace/llama.cpp/build/bin/llama-completion /usr/local/bin/
+COPY --from=builder /workspace/llama.cpp/build/bin/llama-server /usr/local/bin/
+COPY --from=builder /workspace/llama.cpp/build/bin/llama-cli /usr/local/bin/
 
-# Verify llama-completion works
-RUN llama-completion --version || llama-completion - h 2>&1 | head -5
+# Update library cache
+RUN ldconfig
 
 # Create Python virtual environment
 RUN python3 -m venv /app/venv
@@ -56,14 +77,19 @@ ENV PATH="/app/venv/bin:$PATH"
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy inference gateway
+# Copy inference gateway and entrypoint
 COPY inference_gateway.py /app/inference_gateway.py
+COPY entrypoint.py /app/entrypoint.py
+RUN chmod +x /app/entrypoint.py
 
 # Create models directory
 RUN mkdir -p /app/models
 
-# Copy model (will be overridden by volume mount in production)
-COPY models/SmolLM2-135M-Instruct-Q4_K_M.gguf /app/models/
+# Download model from Hugging Face (public) during build
+ARG MODEL_URL="https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+ARG MODEL_SHA256="2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
+RUN curl -L -o /app/models/SmolLM2-135M-Instruct-Q4_K_M.gguf "$MODEL_URL" && \
+    echo "$MODEL_SHA256  /app/models/SmolLM2-135M-Instruct-Q4_K_M.gguf" | sha256sum -c -
 
 # Switch to app user
 USER 1001
@@ -75,5 +101,5 @@ EXPOSE 7860
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:7860/health || exit 1
 
-# Run the gateway
-CMD ["python", "inference_gateway.py"]
+# Run the gateway with signal handling
+ENTRYPOINT ["python", "/app/entrypoint.py"]
