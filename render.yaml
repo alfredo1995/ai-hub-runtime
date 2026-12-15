@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: ai-hub-runtime
+    runtime: docker
+    repo: https://github.com/alfredo1995/ai-hub-runtime
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AI_HUB_INFERENCE_TOKEN
+        generateValue: true
+      - key: DEFAULT_MODEL
+        value: SmolLM2-135M-Instruct-Q4_K_M.gguf
+      - key: MODEL_DIR
+        value: /app/models
+      - key: PORT
+        value: 7860
