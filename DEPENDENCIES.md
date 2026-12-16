@@ -573,8 +573,9 @@ ls -la "$ARTIFACT_DIR"
 
 | Componente | Versão | Licença | Fonte | SHA-256 | Status |
 |------------|--------|---------|-------|---------|--------|
-| llama.cpp | b4320 | MIT | ai-hub-mirror-llama-cpp | pending | ✅ Mirrored |
-| ggml | master | MIT | ai-hub-mirror-ggml | pending | ✅ Mirrored (via llama.cpp) |
+| llama.cpp | mirror @ `7c585224c3f3fda2f355cb543220d1fd8740b200` (tree `5371a8e16a750d21575d0e965e9154d9dca75e7b`, snapshot upstream 2026-12-12, CMake VERSION 1.1.1) | MIT | ai-hub-mirror-llama-cpp (privado) | commit pinned + verified no build | ✅ Usado no gateway (ETAPA 03.3) |
+| ggml | (incluso no llama.cpp acima) | MIT | via llama.cpp | — | ✅ |
+| SmolLM2-135M-Instruct GGUF Q4_K_M | arquivo `SmolLM2-135M-Instruct-Q4_K_M.gguf` (105454432 bytes) | Apache-2.0 (modelo base SmolLM2; conversão bartowski) | primário: release arquivada em alfredo1995/ai-hub-models `smollm2-135m-q4_k_m-2026-12-13`; fallback público: bartowski/SmolLM2-135M-Instruct-GGUF | `2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d` (verificado nos dois casos; bytes idênticos ao asset arquivado) | ✅ Verificado por SHA-256 |
 
 ## Build Dependencies
 
@@ -632,3 +633,43 @@ syft packages dir:artifacts/linux-x86_64 -o cyclonedx-json > sbom.json
 2. **Alternativas**: ARM64 (Apple Silicon, Raspberry Pi), WebAssembly (navegador)
 3. **Não declarar compatibilidade** antes de testar em cada arquitetura
 4. **Arquitetura desejada**: AI HUB Core → Native Adapter → Biblioteca compilada → Modelo GGUF
+
+---
+
+## Gateway de Inferência — proveniência do build (ETAPA 03.3)
+
+- **Fonte do llama.cpp**: espelho próprio `alfredo1995/ai-hub-mirror-llama-cpp`
+  no commit pinado `7c585224c3f3fda2f355cb543220d1fd8740b200`, verificado com
+  `git rev-parse HEAD` dentro do build (`scripts/clone-llama-cpp.sh`). O espelho
+  é uma árvore do upstream `ggml-org/llama.cpp` de 2026-12-12 (CMake VERSION
+  1.1.1); sua árvore **não** coincide com as tags `b13101` (2026-12-08,
+  tree `a5eacdb6…`) nem `b13171` (2026-12-10, tree `961e89b7…`) — é posterior
+  a b13171 e inclui arquivos próprios do espelho (`PROJECT_STATUS.md`).
+- **Fallback upstream**: somente com `LLAMA_CPP_ALLOW_UPSTREAM_FALLBACK=1`,
+  para a tag `b13171` (commit `88405c1afe4557e6e90e078650d94d61a3a568aa`,
+  também verificado). Por padrão o fallback está **desligado**.
+- **TLS**: verificação de certificados sempre ativa (`http.sslVerify=true`
+  explícito); nenhum clone usa `-k`/`sslVerify=false`. O acesso ao espelho
+  privado usa header `Authorization: Basic` **somente no comando de fetch**,
+  a partir de secret mount do BuildKit (`--mount=type=secret,id=gh_token`) —
+  o token nunca entra em URL, camada de imagem ou log.
+- **Flags de compilação**: `-DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TOOLS=ON
+  -DLLAMA_BUILD_SERVER=ON -DLLAMA_TOOLS_INSTALL=ON -DLLAMA_USE_PREBUILT_UI=OFF
+  -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON
+  -DGGML_CPU_ALL_VARIANTS=ON -DCMAKE_INSTALL_LIBDIR=lib
+  -DCMAKE_INSTALL_BINDIR=bin` (dispatch por CPUID entre variantes
+  x64→sapphirerapids; necessário porque o host de teste é i7-3770/Ivy Bridge
+  sem AVX2/FMA — build AVX2 fixo morre com SIGILL nele. `LLAMA_USE_PREBUILT_UI=OFF`
+  impede o download não-pinada de assets de UI do Hugging Face no build.)
+  Alvo: `linux/amd64`. Stages builder/runtime ambos `ubuntu:24.04`
+  (glibc/libstdc++ casados; misturar com Debian bookworm quebra na execução).
+- **Modelo**: download por `scripts/download-model.sh` — primeiro o asset da
+  release arquivada própria via API do GitHub (token em header), com fallback
+  público para o arquivo bartowski do qual o asset foi arquivado. Nos dois
+  casos o SHA-256 pinado acima é verificado; divergência é falha dura.
+- **Dependências Python do gateway** (`requirements.txt`, corrigido na
+  ETAPA 03.3 — os nomes `uvicorns`/`http0x` não existem no PyPI):
+  `fastapi==0.110.0`, `uvicorn[standard]==0.29.0`, `pydantic==2.7.0`,
+  `httpx==0.27.0` (Python 3.12).
+- **Licenças**: llama.cpp/ggml MIT (licença original preservada no espelho);
+  SmolLM2 Apache-2.0. O código autoral do AI HUB permanece proprietário.

@@ -1,3 +1,15 @@
+# Render Blueprint — TEMPLATE ONLY. This file is not evidence of a
+# deployed service. A Render free web service must be created from the
+# dashboard/API with an authorized account before any URL exists.
+#
+# Requirements before this can build on Render:
+# - The Dockerfile clones the PRIVATE ai-hub-mirror-llama-cpp mirror at a
+#   pinned commit. Provide a GitHub token as a build secret
+#   (id=gh_token) or set LLAMA_CPP_ALLOW_UPSTREAM_FALLBACK=1 as a build
+#   arg for a tokenless build (documented tradeoff, see Dockerfile).
+# - Do NOT set PORT here: Render injects PORT and the gateway binds it.
+# - Free plan: 512 MB RAM. Only deploy after measuring the container's
+#   peak RSS with margin under a 512 MB limit (see scripts/test-docker.sh).
 services:
   - type: web
     name: ai-hub-runtime
@@ -15,5 +27,3 @@ services:
         value: SmolLM2-135M-Instruct-Q4_K_M.gguf
       - key: MODEL_DIR
         value: /app/models
-      - key: PORT
-        value: 7860

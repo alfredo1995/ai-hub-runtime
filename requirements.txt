@@ -1,7 +1,7 @@
+# AI HUB Inference Gateway dependencies (pinned, verified package names).
+# NOTE: the previous file listed non-existent packages "uvicorns" and
+# "http0x"; the correct names are "uvicorn" and "httpx".
 fastapi==0.110.0
-uvicorns[standard]==0.29.0
+uvicorn[standard]==0.29.0
 pydantic==2.7.0
-pydantic-settings==2.3.0
-http0x==0.27.0
-sse-starlette==2.1.0
-python-multipart==0.0.9
+httpx==0.27.0

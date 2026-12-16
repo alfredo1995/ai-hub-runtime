@@ -1,0 +1,10 @@
+.git
+.github
+**/*.gguf
+**/__pycache__
+*.log
+build/
+third_party/
+models/
+tests/*.log
+.docker/
